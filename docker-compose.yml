@@ -38,8 +38,9 @@ x-airflow-common: &airflow-common
 
 services:
   minio:
-    image: minio/minio:RELEASE.2024-11-07T00-52-20Z
+    image: cgr.dev/chainguard/minio:latest
     container_name: munich-minio
+    user: "0:0"
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
@@ -54,16 +55,20 @@ services:
       - mobility-net
 
   minio-init:
-    image: minio/mc:RELEASE.2024-11-05T11-29-45Z
+    image: munich-airflow:local
     container_name: munich-minio-init
     depends_on:
       - minio
-    entrypoint: >
-      /bin/sh -c "
-      until mc alias set local http://minio:9000 ${MINIO_ROOT_USER} ${MINIO_ROOT_PASSWORD}; do sleep 2; done;
-      mc mb -p local/${S3_BUCKET_RAW} local/${S3_BUCKET_SILVER} local/${S3_BUCKET_QUARANTINE};
-      exit 0;
-      "
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      S3_BUCKET_RAW: ${S3_BUCKET_RAW}
+      S3_BUCKET_SILVER: ${S3_BUCKET_SILVER}
+      S3_BUCKET_QUARANTINE: ${S3_BUCKET_QUARANTINE}
+    volumes:
+      - ./src:/opt/airflow/src:ro
+    entrypoint: ["python", "/opt/airflow/src/ingestion/init_buckets.py"]
     networks:
       - mobility-net
 
