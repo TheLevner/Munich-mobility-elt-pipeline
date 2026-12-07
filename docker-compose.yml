@@ -1,0 +1,184 @@
+x-airflow-common: &airflow-common
+  build:
+    context: .
+    dockerfile: Dockerfile.airflow
+  image: munich-airflow:local
+  user: "${AIRFLOW_UID:-1000}:0"
+  environment:
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@postgres-airflow:5432/${AIRFLOW_DB_NAME}
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    PYTHONPATH: /opt/airflow
+
+    MINIO_ENDPOINT: http://minio:9000
+    MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+    MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    S3_BUCKET_RAW: ${S3_BUCKET_RAW}
+    S3_BUCKET_SILVER: ${S3_BUCKET_SILVER}
+    S3_BUCKET_QUARANTINE: ${S3_BUCKET_QUARANTINE}
+    SOURCE_PG_HOST: postgres-source
+    SOURCE_PG_PORT: 5432
+    SOURCE_PG_USER: ${SOURCE_PG_USER}
+    SOURCE_PG_PASSWORD: ${SOURCE_PG_PASSWORD}
+    SOURCE_PG_DB: ${SOURCE_PG_DB}
+    CLICKHOUSE_HOST: clickhouse
+    CLICKHOUSE_HTTP_PORT: 8123
+    CLICKHOUSE_NATIVE_PORT: 9000
+    CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+    CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+    SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY}
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - ./airflow/logs:/opt/airflow/logs
+    - ./src:/opt/airflow/src
+    - ./dbt:/opt/airflow/dbt
+  networks:
+    - mobility-net
+
+services:
+  minio:
+    image: minio/minio:RELEASE.2024-11-07T00-52-20Z
+    container_name: munich-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "${MINIO_API_PORT}:9000"
+      - "${MINIO_CONSOLE_PORT}:9001"
+    volumes:
+      - minio_data:/data
+    mem_limit: 384m
+    networks:
+      - mobility-net
+
+  minio-init:
+    image: minio/mc:RELEASE.2024-11-05T11-29-45Z
+    container_name: munich-minio-init
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 ${MINIO_ROOT_USER} ${MINIO_ROOT_PASSWORD}; do sleep 2; done;
+      mc mb -p local/${S3_BUCKET_RAW} local/${S3_BUCKET_SILVER} local/${S3_BUCKET_QUARANTINE};
+      exit 0;
+      "
+    networks:
+      - mobility-net
+
+  postgres-airflow:
+    image: postgres:16-alpine
+    container_name: munich-postgres-airflow
+    environment:
+      POSTGRES_USER: ${AIRFLOW_DB_USER}
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD}
+      POSTGRES_DB: ${AIRFLOW_DB_NAME}
+    volumes:
+      - pg_airflow_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AIRFLOW_DB_USER} -d ${AIRFLOW_DB_NAME}"]
+      interval: 5s
+      retries: 5
+    mem_limit: 384m
+    networks:
+      - mobility-net
+
+  airflow-init:
+    <<: *airflow-common
+    container_name: munich-airflow-init
+    depends_on:
+      postgres-airflow:
+        condition: service_healthy
+    environment:
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@postgres-airflow:5432/${AIRFLOW_DB_NAME}
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_ADMIN_USER}
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+      _AIRFLOW_WWW_USER_EMAIL: ${AIRFLOW_ADMIN_EMAIL}
+    command: version
+
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: munich-airflow-webserver
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    ports:
+      - "8080:8080"
+    command: webserver
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    mem_limit: 768m
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: munich-airflow-scheduler
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    command: scheduler
+    mem_limit: 768m
+
+  postgres-source:
+    image: postgres:16-alpine
+    container_name: munich-postgres-source
+    environment:
+      POSTGRES_USER: ${SOURCE_PG_USER}
+      POSTGRES_PASSWORD: ${SOURCE_PG_PASSWORD}
+      POSTGRES_DB: ${SOURCE_PG_DB}
+    ports:
+      - "${SOURCE_PG_PORT}:5432"
+    volumes:
+      - pg_source_data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SOURCE_PG_USER} -d ${SOURCE_PG_DB}"]
+      interval: 5s
+      retries: 5
+    mem_limit: 256m
+    networks: [mobility-net]
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    container_name: munich-clickhouse
+    environment: 
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports: 
+      - "${CLICKHOUSE_HTTP_PORT}:8123"
+      - "${CLICKHOUSE_NATIVE_PORT}:9000"
+    volumes: 
+      - clickhouse_data:/var/lib/clickhouse
+      - ./clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8123/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 1536m
+    networks: [mobility-net]
+  
+  metabase:
+    image: metabase/metabase:v0.51.4
+    container_name: munich-metabase
+    profiles: ["bi"]
+    ports: 
+      - "3000:3000"
+    mem_limit: 1024m
+    networks: [mobility-net]
+
+volumes:
+  minio_data:
+  pg_airflow_data:
+  pg_source_data:
+  clickhouse_data:
+
+networks:
+  mobility-net:
+    driver: bridge
