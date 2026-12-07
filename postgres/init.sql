@@ -38,10 +38,11 @@ CREATE TABLE IF NOT EXISTS ref_munich_events (
     event_name VARCHAR(128) NOT NULL,
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
-    evnet_type VARCHAR(32) NOT NULL
+    event_type VARCHAR(32) NOT NULL,
+    UNIQUE (event_name, start_date)
 );
 
-INSERT INTO ref_munich_events (event_name, start_date, end_date, evnet_type) 
+INSERT INTO ref_munich_events (event_name, start_date, end_date, event_type)
 VALUES  
     ('Oktoberfest 2023',  '2023-09-16', '2023-10-03', 'fest'),
     ('Oktoberfest 2024',  '2024-09-21', '2024-10-06', 'fest'),
