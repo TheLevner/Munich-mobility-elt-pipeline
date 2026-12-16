@@ -1,6 +1,6 @@
 COMPOSE := /snap/bin/docker-compose
 
-.PHONY: up down restart ps logs bi-up bi-down dbt-run dbt-test dbt-docs
+.PHONY: up down restart ps logs bi-up bi-down inspect-raw dbt-run dbt-test dbt-docs
 
 up:
 	$(COMPOSE) up -d
@@ -31,3 +31,6 @@ dbt-test:
 
 dbt-docs:
 	$(COMPOSE) exec airflow-webserver dbt docs generate --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt
+
+inspect-raw:
+	$(COMPOSE) exec airflow-scheduler python -m src.ingestion.inspect_raw --provider sharenow --year-month 2023-06
