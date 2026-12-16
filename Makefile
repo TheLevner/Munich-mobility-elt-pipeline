@@ -33,4 +33,4 @@ dbt-docs:
 	$(COMPOSE) exec airflow-webserver dbt docs generate --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt
 
 inspect-raw:
-	$(COMPOSE) exec airflow-scheduler python -m src.ingestion.inspect_raw --provider sharenow --year-month 2023-06
+	$(COMPOSE) exec airflow-scheduler python -m src.ingestion.raw_preview.inspect_raw --provider sharenow --year-month 2023-06

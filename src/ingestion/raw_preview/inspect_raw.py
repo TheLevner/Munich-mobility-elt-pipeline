@@ -44,8 +44,8 @@ def inspect_parquet_sources(provider: str) -> None:
     spark = get_spark_session(app_name="inspect-raw")
     try:
         for prefix in ("trips", "idling", "vehicles"):
-            path = f"s3a://{bucket}/zenodo/{prefix}_{provider}.parquet.gz"
-            print(f"\n=== PARQUET: {prefix}_{provider}.parquet.gz ===")
+            path = f"s3a://{bucket}/zenodo/{prefix}_{provider}.parquet"
+            print(f"\n=== PARQUET: {prefix}_{provider}.parquet ===")
             df = spark.read.parquet(path)
             print("Row count:", df.count())
             df.printSchema()

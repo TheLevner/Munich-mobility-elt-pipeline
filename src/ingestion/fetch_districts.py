@@ -31,6 +31,7 @@ def fetch_munich_districts(force: bool = False) -> str:
         "request": "GetFeature",
         "typeName": "gsm_wfs:vablock_stadtbezirk",
         "outputFormat": "application/json",
+        "srsName": "EPSG:4326",
     }
 
     logger.info("Fetching Munich Stadtbezirke GeoJSON from Geoportal München")

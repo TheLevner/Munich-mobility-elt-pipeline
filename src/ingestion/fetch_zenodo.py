@@ -1,5 +1,8 @@
 import argparse
+import gzip
 import logging
+import shutil
+import tempfile
 import time
 
 import requests
@@ -45,17 +48,23 @@ def fetch_zenodo_files(
         if not any(f"_{prov}." in filename for prov in providers):
             continue
 
-        s3_key = f"zenodo/{filename}"
-        if not force and object_exists_with_size(s3, bucket, s3_key, expected_size=size):
-            logger.info("Skipping %s (already exists in s3://%s/%s, %d bytes)", filename, bucket, s3_key, size)
+        target_filename = filename[:-3]  # strip outer .gz -> .parquet
+        s3_key = f"zenodo/{target_filename}"
+        if not force and object_exists_with_size(s3, bucket, s3_key):
+            logger.info("Skipping %s (already exists in s3://%s/%s)", target_filename, bucket, s3_key)
             continue
 
-        logger.info("Streaming %s (%.2f MB) -> s3://%s/%s", filename, size / 1024 / 1024, bucket, s3_key)
+        logger.info("Streaming & gunzipping %s (%.2f MB compressed) -> s3://%s/%s", filename, size / 1024 / 1024, bucket, s3_key)
         started = time.monotonic()
-        with requests.get(download_url, stream=True, timeout=(15, 300)) as resp:
-            resp.raise_for_status()
-            resp.raw.decode_content = False
-            upload_stream(s3, bucket, s3_key, resp.raw)
+        with tempfile.NamedTemporaryFile(suffix=".parquet") as tmp:
+            with requests.get(download_url, stream=True, timeout=(15, 300)) as resp:
+                resp.raise_for_status()
+                resp.raw.decode_content = False
+                with gzip.GzipFile(fileobj=resp.raw) as gz_stream:
+                    shutil.copyfileobj(gz_stream, tmp, length=1024 * 1024)
+            tmp.flush()
+            tmp.seek(0)
+            upload_stream(s3, bucket, s3_key, tmp)
 
         elapsed = time.monotonic() - started
         logger.info("Uploaded %s in %.1fs", s3_key, elapsed)
