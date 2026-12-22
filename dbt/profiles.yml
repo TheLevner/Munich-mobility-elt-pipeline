@@ -9,5 +9,5 @@ munich_mobility:
       user: "{{ env_var('CLICKHOUSE_USER') }}"
       password: "{{ env_var('CLICKHOUSE_PASSWORD') }}"
       schema: default
-      threads: 2
+      threads: 1
       secure: false
