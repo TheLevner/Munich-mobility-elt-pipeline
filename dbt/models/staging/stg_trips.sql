@@ -1,0 +1,18 @@
+SELECT year_month,
+        provider_id,
+        vehicle_id,
+        start_time,
+        toDate(start_time) as trip_date,
+        toStartOfHour(start_time) as trip_hour,
+        end_time,
+        start_lat,
+        start_lon,
+        end_lat,
+        end_lon,
+        duration_sec,
+        round(duration_sec / 60.0, 2) as duration_min,
+        distance_km,
+        avg_speed_kmh,
+        start_district_id,
+        end_district_id
+FROM {{ source('raw_silver', 'trips') }}

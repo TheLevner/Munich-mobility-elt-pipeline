@@ -1,0 +1,42 @@
+version: 2
+
+models:
+  - name: mart_mobility_weather_demand
+    description: "Витрина 1: спрос по видам транспорта и операторам в разрезе погоды, праздников и событий"
+    columns:
+      - name: year_month
+        tests:
+          - not_null
+      - name: trips_count
+        tests:
+          - not_null
+
+  - name: mart_district_mobility_balance
+    description: "Витрина 2: приток, отток и net_flow поездок по районам и часам суток"
+    columns:
+      - name: district_id
+        tests:
+          - not_null
+      - name: outbound_trips
+        tests:
+          - not_null
+
+  - name: mart_fleet_utilization_idling
+    description: "Витрина 3: утилизация парка (% в движении vs простой) по районам, операторам и типу топлива"
+    columns:
+      - name: provider_id
+        tests:
+          - not_null
+      - name: utilization_pct
+        tests:
+          - not_null
+
+  - name: mart_estimated_revenue
+    description: "Витрина 4: оценочная выручка, средний чек и поездки на одно ТС"
+    columns:
+      - name: provider_id
+        tests:
+          - not_null
+      - name: total_estimated_revenue_eur
+        tests:
+          - not_null

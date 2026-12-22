@@ -1,0 +1,63 @@
+version: 2
+
+models:
+  - name: dim_providers
+    description: "Справочник операторов мобильности и их тарифной сетки"
+    columns:
+      - name: provider_id
+        tests:
+          - not_null
+          - unique
+      - name: transport_mode
+        tests:
+          - accepted_values:
+              values: ['car', 'bike', 'e-scooter']
+
+  - name: dim_districts
+    description: "25 административных районов Мюнхена (Stadtbezirke)"
+    columns:
+      - name: district_id
+        tests:
+          - not_null
+          - unique
+
+  - name: dim_vehicles
+    description: "Автопарк всех операторов"
+    columns:
+      - name: vehicle_id
+        tests:
+          - not_null
+
+  - name: dim_calendar_weather
+    description: "Почасовой календарь Мюнхена: погода (UTC), выходные, праздники DE-BY, фестивали"
+    columns:
+      - name: weather_hour
+        tests:
+          - not_null
+          - unique
+
+  - name: fct_trips
+    description: "Таблица фактов: очищенные поездки с тарифом, районами и характеристиками ТС"
+    columns:
+      - name: provider_id
+        tests:
+          - not_null
+      - name: vehicle_id
+        tests:
+          - not_null
+      - name: duration_sec
+        tests:
+          - not_null
+      - name: estimated_revenue_eur
+        tests:
+          - not_null
+
+  - name: fct_idling
+    description: "Таблица фактов: простои транспорта"
+    columns:
+      - name: provider_id
+        tests:
+          - not_null
+      - name: duration_sec
+        tests:
+          - not_null
