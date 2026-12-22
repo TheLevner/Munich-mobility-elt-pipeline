@@ -1,0 +1,25 @@
+version: 2
+
+sources:
+  - name: raw_silver
+    database: raw_silver
+    schema: raw_silver
+    tables:
+      - name: trips
+        description: "Очищенные поездки из MinIO silver/trips"
+      - name: idling
+        description: "Очищенные простои из MinIO silver/idling"
+      - name: vehicles
+        description: "Автопарк всех операторов"
+      - name: weather
+        description: "Почасовая погода Мюнхена (UTC)"
+      - name: holidays
+        description: "Государственные праздники Баварии (DE-BY)"
+      - name: districts
+        description: "25 районов Мюнхена (Stadtbezirke)"
+      - name: providers
+        description: "Справочник операторов из PostgreSQL"
+      - name: tariffs
+        description: "Тарифная сетка из PostgreSQL"
+      - name: events
+        description: "Городские события Мюнхена из PostgreSQL"
